@@ -1,0 +1,85 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: light dark;
+  --paper: #f4f6f5;
+  --surface: #ffffff;
+  --ink: #16211e;
+  --muted: #55645f;
+  --line: #d3dbd8;
+  --accent: #0b5d57;
+  --on-accent: #ffffff;
+  --notice: #8a4b00;
+  --notice-bg: #fdf1df;
+  --danger: #a3261d;
+  /* Diagrammfarben, auf Farbfehlsichtigkeit und Kontrast geprüft */
+  --series-1: #008a7e;
+  --series-2: #c25a10;
+  /* Bewertung einer Übung, in beiden Farbschemata gleich und immer mit Text daneben */
+  --feeling-easy: #f2c230;
+  --feeling-right: #55b87c;
+  --feeling-hard: #ee7a70;
+  --on-feeling: #16211e;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #101614;
+    --surface: #19211f;
+    --ink: #e8eeec;
+    --muted: #a0afaa;
+    --line: #35423e;
+    --accent: #6cc7bb;
+    --on-accent: #06211e;
+    --notice: #f0b766;
+    --notice-bg: #33260f;
+    --danger: #ff9d92;
+    --series-1: #1fa396;
+    --series-2: #d9772b;
+  }
+}
+
+@theme inline {
+  --color-paper: var(--paper);
+  --color-surface: var(--surface);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-accent: var(--accent);
+  --color-on-accent: var(--on-accent);
+  --color-notice: var(--notice);
+  --color-notice-bg: var(--notice-bg);
+  --color-danger: var(--danger);
+  --color-feeling-easy: var(--feeling-easy);
+  --color-feeling-right: var(--feeling-right);
+  --color-feeling-hard: var(--feeling-hard);
+  --color-on-feeling: var(--on-feeling);
+}
+
+@layer base {
+  body {
+    background: var(--paper);
+    color: var(--ink);
+    font-variant-numeric: tabular-nums;
+  }
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  /* 16 px verhindert, dass iPhones beim Antippen eines Feldes hineinzoomen. */
+  input,
+  select {
+    font-size: 1rem;
+  }
+}
+
+@layer components {
+  .control {
+    width: 100%;
+    min-height: 2.75rem;
+    border: 1px solid var(--line);
+    border-radius: 0.5rem;
+    background: var(--surface);
+    padding: 0.5rem 0.75rem;
+  }
+}

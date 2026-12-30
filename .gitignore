@@ -1,0 +1,7 @@
+node_modules
+dist
+*.local
+# Exporte aus der App enthalten persönliche Daten
+trainingsplan-*.json
+*.csv
+.env*
