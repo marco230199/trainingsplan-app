@@ -1,11 +1,12 @@
-import { addDays, DAYS_PER_WEEK, formatDate, isIsoDate } from "../../data/dates";
+import { addDays, DAYS_PER_WEEK, formatDate, isIsoDate, today } from "../../data/dates";
 import type { CustomModeRecord, ExerciseRecord, SettingsRecord } from "../../data/schema";
 import { BASE_PARAMS } from "../../engine/plan/baseParams";
 import { Choice } from "../../ui/fields";
-import { Panel } from "../../ui/layout";
+import { Notice, Panel } from "../../ui/layout";
 import { copyBlocks, toPlanBlocks, weeksOf, type BlockDraft } from "./blockDraft";
 import { BlocksEditor } from "./BlocksEditor";
 import { usedExercises, type PlanDraft } from "./buildPlan";
+import { targetMessages } from "./courseText";
 import { CourseView } from "./CourseView";
 import { DayShiftsPanel } from "./DayShiftsPanel";
 
@@ -14,6 +15,7 @@ interface CourseStepProps {
   exercises: ExerciseRecord[];
   settings: SettingsRecord;
   customModes: CustomModeRecord[];
+  isEditing: boolean;
   onChange: (changes: Partial<PlanDraft>) => void;
 }
 
@@ -23,11 +25,27 @@ export function CourseStep({
   exercises,
   settings,
   customModes,
+  isEditing,
   onChange,
 }: CourseStepProps) {
   const parsed = BASE_PARAMS.paramsSchema.safeParse(draft.params);
   const thresholds = parsed.success ? parsed.data : null;
   const planBlocks = toPlanBlocks(draft.blocks);
+  const isFree = draft.schedule === "free";
+  const used = usedExercises(draft, exercises);
+  /** undefined bei älteren Plänen, deren Werte sich nur wochenweise ändern. */
+  const frequencyOf = (exerciseId: string) =>
+    draft.progression === "training"
+      ? draft.days
+          .filter((day) => day.exerciseIds.includes(exerciseId))
+          .reduce((sum, day) => sum + day.weekdays.length, 0) || 1
+      : undefined;
+  const followers = used.filter(({ id }) => !draft.exerciseBlocks[id]);
+  const planFrequency =
+    draft.progression === "training"
+      ? Math.max(1, ...followers.map(({ id }) => frequencyOf(id) ?? 1))
+      : undefined;
+  const trainingsPerWeek = draft.days.reduce((sum, day) => sum + day.weekdays.length, 0);
 
   const setOwnBlocks = (exerciseId: string, blocks: BlockDraft[] | null) => {
     const others = Object.entries(draft.exerciseBlocks).filter(([id]) => id !== exerciseId);
@@ -46,18 +64,37 @@ export function CourseStep({
         blocks={draft.blocks}
         settings={settings}
         customModes={customModes}
+        isFree={isFree}
         onChange={(blocks) => onChange({ blocks })}
       />
       {planBlocks && (
         <Panel title="So verläuft dein Plan">
-          <p>{describeLength(draft.startDate, weeksOf(draft.blocks))}</p>
-          <CourseView blocks={planBlocks} thresholds={thresholds} />
+          <p>
+            {isFree
+              ? `${weekCount(weeksOf(draft.blocks))} mit zusammen ${weeksOf(draft.blocks) * trainingsPerWeek} Trainings, ohne feste Termine`
+              : describeLength(draft.startDate, weeksOf(draft.blocks))}
+          </p>
+          {isFree && !isEditing && trainingsPerWeek > 0 && (
+            <Notice
+              messages={targetMessages(
+                planBlocks,
+                Array.from(
+                  { length: weeksOf(draft.blocks) * trainingsPerWeek },
+                  (_, index) => Math.floor(index / trainingsPerWeek),
+                ),
+                trainingsPerWeek,
+                today(),
+              )}
+            />
+          )}
+          <CourseView blocks={planBlocks} thresholds={thresholds} perWeek={planFrequency} />
         </Panel>
       )}
 
       <DayShiftsPanel
         days={draft.days}
         startDate={draft.startDate}
+        isFree={isFree}
         shifts={draft.dayShifts}
         onChange={(dayShifts) => onChange({ dayShifts })}
       />
@@ -67,7 +104,7 @@ export function CourseStep({
         Normalerweise folgen alle Übungen dem Plan. Mit „Eigener“ gibst du einer Übung andere
         Abschnitte. Sie müssen zusammen so lange dauern wie der Plan.
       </p>
-      {usedExercises(draft, exercises).map((exercise) => (
+      {used.map((exercise) => (
         <OwnCourse
           key={exercise.id}
           name={exercise.name}
@@ -76,6 +113,8 @@ export function CourseStep({
           settings={settings}
           customModes={customModes}
           thresholds={thresholds}
+          isFree={isFree}
+          perWeek={frequencyOf(exercise.id)}
           onChange={(blocks) => setOwnBlocks(exercise.id, blocks)}
         />
       ))}
@@ -105,6 +144,8 @@ interface OwnCourseProps {
   settings: SettingsRecord;
   customModes: CustomModeRecord[];
   thresholds: Parameters<typeof CourseView>[0]["thresholds"];
+  isFree: boolean;
+  perWeek: number | undefined;
   onChange: (blocks: BlockDraft[] | null) => void;
 }
 
@@ -115,6 +156,8 @@ function OwnCourse({
   settings,
   customModes,
   thresholds,
+  isFree,
+  perWeek,
   onChange,
 }: OwnCourseProps) {
   const checkedBlocks = ownBlocks && toPlanBlocks(ownBlocks);
@@ -137,6 +180,7 @@ function OwnCourse({
             settings={settings}
             customModes={customModes}
             titlePrefix={name}
+            isFree={isFree}
             onChange={onChange}
           />
           {checkedBlocks && (
@@ -144,7 +188,7 @@ function OwnCourse({
               <p className={ownWeeks === planWeeks ? "" : "text-danger"}>
                 {weekCount(ownWeeks)}, der Plan dauert {weekCount(planWeeks)}
               </p>
-              <CourseView blocks={checkedBlocks} thresholds={thresholds} />
+              <CourseView blocks={checkedBlocks} thresholds={thresholds} perWeek={perWeek} />
             </Panel>
           )}
         </div>

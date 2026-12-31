@@ -4,8 +4,8 @@ export const F5_META: FormulaMeta = {
   id: "F5",
   name: "Volumensteigerung",
   description:
-    "Erhöht das Volumen jede Woche um einen festen Prozentsatz. Mehr Wochensätze gehen im Mittel mit mehr Muskelaufbau einher, der Zusatznutzen nimmt aber ab. Eine Studie, die genau 2,5 % pro Woche begründet, ist nicht bekannt.",
-  expression: "V(w) = V0 × Anfangswert × (1 + Rate)^w, erste Woche des Abschnitts w = 0",
+    "Erhöht das Volumen jede Woche um einen festen Prozentsatz, verteilt auf die Trainings der Woche. Mehr Wochensätze gehen im Mittel mit mehr Muskelaufbau einher, der Zusatznutzen nimmt aber ab. Eine Studie, die genau 2,5 % pro Woche begründet, ist nicht bekannt.",
+  expression: "V(w) = V0 × Anfangswert × (1 + Rate)^w, w = Wochen seit Beginn des Abschnitts. Bei zwei Trainings pro Woche zählt jedes 0,5",
   evidence: "annahme",
   evidenceParts: [
     { aspect: "Prinzip der Steigerung", evidence: "belegt" },

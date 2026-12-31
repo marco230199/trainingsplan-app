@@ -1,6 +1,8 @@
 import type { FormulaMeta } from "../types";
 import { F10_META } from "./f10LinearCourse";
 import { F11_META } from "./f11DayShift";
+import { F12_META } from "./f12Progress";
+import { F13_META } from "./f13TargetDate";
 import { F1_META } from "./f1PossibleReps";
 import { F2_META } from "./f2WorkReps";
 import { F3_META } from "./f3OrmForecast";
@@ -23,4 +25,6 @@ export const ALL_FORMULAS: readonly FormulaMeta[] = [
   F9_META,
   F10_META,
   F11_META,
+  F12_META,
+  F13_META,
 ];

@@ -32,11 +32,14 @@ export function addDays(date: IsoDate, days: number): IsoDate {
   return new Date(Date.parse(`${date}T00:00:00Z`) + days * MS_PER_DAY).toISOString().slice(0, 10);
 }
 
+/** Tage von einem Datum bis zu einem anderen, negativ in die Vergangenheit. */
+export function daysBetween(from: IsoDate, to: IsoDate): number {
+  return (Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / MS_PER_DAY;
+}
+
 /** Planwoche, in die ein Datum fällt. Tage vor dem Start zählen zur ersten Woche (0). */
 export function planWeekOf(startDate: IsoDate, date: IsoDate): number {
-  const days =
-    (Date.parse(`${date}T00:00:00Z`) - Date.parse(`${startDate}T00:00:00Z`)) / MS_PER_DAY;
-  return Math.max(0, Math.floor(days / DAYS_PER_WEEK));
+  return Math.max(0, Math.floor(daysBetween(startDate, date) / DAYS_PER_WEEK));
 }
 
 /** 0 = Montag bis 6 = Sonntag. */

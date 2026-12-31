@@ -88,6 +88,7 @@ const blocks = z
       weeks: z.number().int().min(1),
       params: numericParams,
       custom: z.strictObject({ name: z.string(), weeks: weekValues }).optional(),
+      targetDate: isoDate.optional(),
     }),
   )
   .min(1);
@@ -106,6 +107,7 @@ const plan = z.strictObject({
         params: numericParams,
         seed: z.string(),
         engineVersion: z.string(),
+        schedule: z.literal("free").optional(),
         days: z.array(
           z.strictObject({
             id: z.string(),
@@ -118,6 +120,7 @@ const plan = z.strictObject({
         input: z.strictObject({
           blocks,
           bodyweightKg: z.number(),
+          progression: z.literal("training").optional(),
           days: z.array(
             z.strictObject({
               id: z.string(),
@@ -155,6 +158,7 @@ const hint = z.discriminatedUnion("code", [
     loadKg: z.number(),
   }),
   z.strictObject({ code: z.literal("aboveOrm"), intensity: z.number() }),
+  z.strictObject({ code: z.literal("targetDateJump"), from: z.number(), to: z.number() }),
   z.strictObject({
     code: z.literal("manySetsPerExercise"),
     exerciseId: z.string(),
@@ -175,7 +179,8 @@ const plannedSession = z.strictObject({
   revision: z.number().int().min(0),
   week: z.number().int().min(0),
   dayId: z.string(),
-  date: isoDate,
+  date: isoDate.nullable(),
+  skipped: z.literal(true).optional(),
   hints: z.array(hint),
   exercises: z.array(
     z.strictObject({
@@ -183,6 +188,7 @@ const plannedSession = z.strictObject({
       ormKg: z.number(),
       startOrmKg: z.number(),
       startVolumeKg: z.number(),
+      point: z.strictObject({ position: z.number(), progress: z.number() }).optional(),
       targetVolumeKg: z.number(),
       drawnIntensity: z.number(),
       actualIntensity: z.number(),

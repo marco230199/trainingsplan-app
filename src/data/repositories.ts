@@ -1,9 +1,10 @@
 import type { NumericParams } from "../engine/types";
 import { createBackupRepository } from "./backup";
-import { today } from "./dates";
+import { today, type IsoDate } from "./dates";
 import { AppDatabase } from "./db";
 import { newId } from "./id";
 import { mergeSessions } from "./mergeSessions";
+import { currentSessions, isFreePlan } from "./progress";
 import { sortOrms } from "./records";
 import type {
   BaseRecord,
@@ -152,16 +153,61 @@ export function createRepositories(db: AppDatabase) {
       return (await db.plans.get(id)) ?? null;
     },
 
+    /** Trainings eines Plans auf dem heutigen Stand, siehe currentSessions. */
     async sessions(planId: string): Promise<PlannedSessionRecord[]> {
-      const sessions = await db.plannedSessions.where("planId").equals(planId).toArray();
-      return sessions.sort((a, b) => a.week - b.week || a.date.localeCompare(b.date));
+      const plan = await db.plans.get(planId);
+      if (!plan) return [];
+      const stored = await db.plannedSessions.where("planId").equals(planId).toArray();
+      return currentSessions(plan, stored, await history(), today());
     },
 
-    /** Alle geplanten Trainings aller Pläne, nach Datum. */
+    /** Alle geplanten Trainings aller Pläne, nach Datum. Freie Tage ohne Datum stehen am Ende. */
     async allSessions(): Promise<PlannedSessionRecord[]> {
-      const sessions = await db.plannedSessions.toArray();
-      return sessions.sort((a, b) => a.date.localeCompare(b.date));
+      const stored = await db.plannedSessions.toArray();
+      const trainings = await history();
+      const sessions = (await db.plans.toArray()).flatMap((plan) =>
+        currentSessions(
+          plan,
+          stored.filter(({ planId }) => planId === plan.id),
+          trainings,
+          today(),
+        ),
+      );
+      return sessions.sort((a, b) =>
+        a.date === null || b.date === null
+          ? Number(a.date === null) - Number(b.date === null)
+          : a.date.localeCompare(b.date),
+      );
     },
+
+    /**
+     * Freie Tage: Das Training wird ausgelassen. Der Plan geht weiter, der Fortschritt bleibt stehen.
+     * Die Werte werden festgeschrieben, damit die Stelle im Plan erhalten bleibt.
+     */
+    skip: (sessionId: string, date: IsoDate = today()): Promise<void> =>
+      db.transaction("rw", db.tables, async () => {
+        const stored = await db.plannedSessions.get(sessionId);
+        const plan = stored && (await db.plans.get(stored.planId));
+        if (!stored || !plan || !isFreePlan(plan)) return;
+        const all = await db.plannedSessions.where("planId").equals(plan.id).toArray();
+        const session = currentSessions(
+          plan,
+          all,
+          await history(),
+          date,
+          sessionId,
+        ).find(({ id }) => id === sessionId);
+        if (session?.date !== null) return;
+        await db.plannedSessions.put({ ...session, skipped: true, ...updatedNow() });
+      }),
+
+    unskip: (sessionId: string): Promise<void> =>
+      db.transaction("rw", db.plannedSessions, async () => {
+        const stored = await db.plannedSessions.get(sessionId);
+        if (!stored) return;
+        delete stored.skipped;
+        await db.plannedSessions.put({ ...stored, ...updatedNow() });
+      }),
 
     /** Speichert Plan und Trainings gemeinsam oder gar nicht. */
     create: (plan: Draft<PlanRecord>, sessions: DatedSession[]): Promise<string> =>
@@ -190,7 +236,7 @@ export function createRepositories(db: AppDatabase) {
       db.transaction("rw", db.users, db.plans, db.plannedSessions, db.loggedSessions, async () => {
         const plan = await db.plans.get(id);
         if (!plan) throw new Error("Diesen Plan gibt es nicht mehr");
-        const existing = await plans.sessions(id);
+        const existing = await db.plannedSessions.where("planId").equals(id).toArray();
         const { kept, added } = mergeSessions(existing, await startedIds(), generated, today());
         const keptIds = new Set(kept.map((session) => session.id));
 
@@ -227,6 +273,11 @@ export function createRepositories(db: AppDatabase) {
         await db.plans.delete(id);
       }),
   };
+
+  const history = async () => ({
+    trainings: await db.loggedSessions.toArray(),
+    sets: await db.loggedSets.toArray(),
+  });
 
   /** Geplante Trainings, die begonnen oder absolviert wurden. */
   async function startedIds(): Promise<Set<string>> {

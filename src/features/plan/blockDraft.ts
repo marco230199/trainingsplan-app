@@ -1,3 +1,4 @@
+import { isIsoDate } from "../../data/dates";
 import { newId } from "../../data/id";
 import type { CustomModeRecord, SettingsRecord } from "../../data/schema";
 import { DEFAULT_MODE, getPlanMode } from "../../engine/modes";
@@ -38,6 +39,8 @@ export interface BlockDraft {
   weeks: number | null;
   params: Record<string, number | null>;
   custom: CustomDraft | null;
+  /** Freiwillig, nur bei freien Tagen und Modi mit einem Endwert. */
+  targetDate?: string | null;
 }
 
 /** Neuer Abschnitt mit den Vorgaben aus den Einstellungen. */
@@ -84,7 +87,7 @@ function weekValuesOf(blocks: PlanBlock[]): WeekValues[] {
 }
 
 export function toBlockDrafts(blocks: readonly PlanBlock[]): BlockDraft[] {
-  return blocks.map(({ modeId, weeks, params, custom }) => ({
+  return blocks.map(({ modeId, weeks, params, custom, targetDate }) => ({
     key: newId(),
     modeId,
     weeks,
@@ -92,6 +95,7 @@ export function toBlockDrafts(blocks: readonly PlanBlock[]): BlockDraft[] {
     custom: custom
       ? { name: custom.name, sourceId: null, weeks: toWeekDrafts(custom.weeks) }
       : null,
+    targetDate: targetDate ?? null,
   }));
 }
 
@@ -124,7 +128,12 @@ export function courseProblems(blocks: readonly BlockDraft[]): string[] {
 }
 
 function blockProblems(block: BlockDraft): string[] {
-  if (block.custom) return weekProblems(block.custom.weeks);
+  const target =
+    block.targetDate && !isIsoDate(block.targetDate) ? ["Gib ein gültiges Zieldatum an."] : [];
+  return [...(block.custom ? weekProblems(block.custom.weeks) : modeProblems(block)), ...target];
+}
+
+function modeProblems(block: BlockDraft): string[] {
   const messages = checkParams(getPlanMode(block.modeId), block.params).map(
     ({ message }) => message,
   );
@@ -139,14 +148,23 @@ function blockProblems(block: BlockDraft): string[] {
 export function toPlanBlocks(blocks: readonly BlockDraft[]): PlanBlock[] | null {
   if (courseProblems(blocks).length > 0) return null;
   return blocks.map((block): PlanBlock => {
-    const { modeId, params, custom } = block;
+    const { modeId, params, custom, targetDate } = block;
     const weeks = blockWeeks(block) ?? 0;
-    if (!custom) return { modeId, weeks, params: getPlanMode(modeId).paramsSchema.parse(params) };
+    const target = targetDate ? { targetDate } : {};
+    if (!custom) {
+      return {
+        modeId,
+        weeks,
+        params: getPlanMode(modeId).paramsSchema.parse(params),
+        ...(getPlanMode(modeId).hasTarget ? target : {}),
+      };
+    }
     return {
       modeId,
       weeks,
       params: {},
       custom: { name: custom.name.trim() || UNNAMED_MODE, weeks: toWeekValues(custom.weeks) ?? [] },
+      ...target,
     };
   });
 }

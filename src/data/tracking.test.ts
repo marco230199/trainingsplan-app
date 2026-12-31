@@ -38,6 +38,8 @@ async function setup(dbName: string) {
     blocks: [
       { key: "1", modeId: DEFAULT_MODE.id, weeks: 6, params: DEFAULT_MODE.defaults, custom: null },
     ],
+    schedule: "fixed",
+    progression: "week",
     exerciseBlocks: {},
     dayShifts: null,
     days: [
@@ -208,7 +210,7 @@ describe("Plan ändern", () => {
   it("lässt absolvierte und vergangene Trainings unverändert", async () => {
     const { repos, bench, press, draft, context, planId } = await setup("revise");
     const before = await repos.plans.sessions(planId);
-    const upcoming = before.filter((session) => session.date >= today());
+    const upcoming = before.filter(({ date }) => date !== null && date >= today());
     const started = upcoming[1];
     if (!started) throw new Error("Zu wenige Trainings");
     await repos.trainings.startPlanned(started.id, today());
@@ -223,12 +225,12 @@ describe("Plan ändern", () => {
     await repos.plans.revise(planId, built.plan, built.revision, built.sessions);
 
     const after = await repos.plans.sessions(planId);
-    const untouched = before.filter((s) => s.date < today() || s.id === started.id);
+    const untouched = before.filter((s) => (s.date ?? "") < today() || s.id === started.id);
     expect(untouched.length).toBeGreaterThan(1);
     for (const session of untouched) expect(after).toContainEqual(session);
     const recalculated = after.filter((session) => session.revision === 1);
     expect(recalculated).toHaveLength(10 - untouched.length);
-    expect(recalculated.every((session) => session.date >= today())).toBe(true);
+    expect(recalculated.every(({ date }) => date !== null && date >= today())).toBe(true);
     expect(recalculated.every((s) => s.exercises.every((e) => e.repsPerSet.length >= 5))).toBe(
       true,
     );

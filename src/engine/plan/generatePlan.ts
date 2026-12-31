@@ -6,6 +6,8 @@ import { shiftedIntensity, shiftedVolume } from "../formulas/f11DayShift";
 import { modeOfBlock } from "../modes/blockMode";
 import type { Rng } from "../rng";
 import type {
+  ExercisePoint,
+  Hint,
   NumericParams,
   OrmModel,
   PlanDayInput,
@@ -15,7 +17,14 @@ import type {
   PlannedSession,
 } from "../types";
 import { BASE_PARAMS, type BaseParams } from "./baseParams";
-import { blocksOf, locateWeek, totalWeeks } from "./course";
+import {
+  blocksOf,
+  locateWeek,
+  scheduledPosition,
+  timesPerWeek,
+  totalWeeks,
+  volumeAt,
+} from "./course";
 
 /**
  * Berechnet alle Trainings eines Plans. Die Abschnitte liefern Intensität und Volumen je Woche,
@@ -25,18 +34,32 @@ export function generatePlan(input: PlanInput, params: NumericParams, rng: Rng):
   const base = BASE_PARAMS.paramsSchema.parse(params);
   return Array.from({ length: totalWeeks(input.blocks) }, (_, week) =>
     input.days.map((day) =>
-      planSession(input, base, week, day, rng.derive(`week:${week}/day:${day.id}`)),
+      planSession(input, base, week, day, rng, (exerciseId) => {
+        if (input.progression === undefined) return { point: null };
+        // Vorschau: So sieht der Plan aus, wenn kein Training ausfällt.
+        const position = scheduledPosition(input, exerciseId, week, day.id);
+        return { point: { position, progress: position } };
+      }),
     ),
   ).flat();
 }
 
-function planSession(
+/** Stand einer Übung in einem Training. null = die Werte hängen nur von der Woche ab. */
+export interface PointChoice {
+  point: ExercisePoint | null;
+  hints?: Hint[];
+}
+
+/** Ein Training. pointFor liefert den Stand jeder Übung, z. B. aus den absolvierten Trainings. */
+export function planSession(
   input: PlanInput,
   params: BaseParams,
   week: number,
   day: PlanDayInput,
-  dayRng: Rng,
+  rng: Rng,
+  pointFor: (exerciseId: string) => PointChoice,
 ): PlannedSession {
+  const dayRng = rng.derive(`week:${week}/day:${day.id}`);
   const timesSeen = new Map<string, number>();
   const planned = day.exerciseIds.map((exerciseId) => {
     const entry = input.exercises.find((candidate) => candidate.exercise.id === exerciseId);
@@ -47,7 +70,8 @@ function planSession(
     timesSeen.set(exerciseId, occurrence + 1);
 
     const exerciseRng = dayRng.derive(`exercise:${exerciseId}/${occurrence}`);
-    return { entry, result: planExercise(entry, input, params, week, day, exerciseRng) };
+    const choice = pointFor(exerciseId);
+    return { entry, result: planExercise(entry, input, params, week, day, exerciseRng, choice) };
   });
 
   return {
@@ -71,20 +95,33 @@ function planExercise(
   week: number,
   day: PlanDayInput,
   rng: Rng,
+  { point, hints = [] }: PointChoice,
 ): PlannedExercise {
-  const { block, at } = locateWeek(blocksOf(entry, input), week);
+  const blocks = blocksOf(entry, input);
+  const perWeek = point ? timesPerWeek(input, entry.exercise.id) : undefined;
+  const { position, progress } = point ?? { position: week, progress: week };
+  const { block, at } = locateWeek(blocks, position, perWeek);
   const mode = modeOfBlock(block);
   const startVolumeKg = startVolumeFor(entry, params);
   const setsAndReps = planSetsAndReps({
     exercise: entry.exercise,
-    ormKg: ormModelFor(entry.yearlyOrmGain, params).predict(entry.startOrmKg, week),
-    targetVolumeKg: shiftedVolume(startVolumeKg * mode.courseAt(at).volumeShare, day.shift),
+    ormKg: ormModelFor(entry.yearlyOrmGain, params).predict(entry.startOrmKg, progress),
+    targetVolumeKg: shiftedVolume(
+      startVolumeKg * volumeAt(blocks, { position, progress }, perWeek).share,
+      day.shift,
+    ),
     intensity: shiftedIntensity(mode.intensityFor(at, rng), day.shift),
     bodyweightKg: input.bodyweightKg,
     minSets: params.minSets,
     repsInReserve: params.repsInReserve,
   });
-  return { ...setsAndReps, startOrmKg: entry.startOrmKg, startVolumeKg };
+  return {
+    ...setsAndReps,
+    hints: [...setsAndReps.hints, ...hints],
+    startOrmKg: entry.startOrmKg,
+    startVolumeKg,
+    ...(point ? { point } : {}),
+  };
 }
 
 function ormModelFor(yearlyOrmGain: number | undefined, params: BaseParams): OrmModel {

@@ -1,10 +1,11 @@
-import { daysAfterStart, isIsoDate, today, WEEKDAYS } from "../../data/dates";
+import { daysAfterStart, isIsoDate, today } from "../../data/dates";
 import type { PlanDay } from "../../data/schema";
 import { Choice } from "../../ui/fields";
 import { Panel } from "../../ui/layout";
 import { Stepper } from "../../ui/Stepper";
 import { InfoButton } from "../sources/InfoButton";
 import {
+  appointmentLabel,
   NO_SHIFT,
   SHIFT_PRESETS,
   shiftKey,
@@ -23,17 +24,27 @@ const USE_OPTIONS = [
 interface DayShiftsPanelProps {
   days: PlanDay[];
   startDate: string;
+  isFree: boolean;
   /** null = alle Tage gleich. */
   shifts: ShiftDrafts | null;
   onChange: (shifts: ShiftDrafts | null) => void;
 }
 
 /** Abweichungen einzelner Tage vom Wochenwert. */
-export function DayShiftsPanel({ days, startDate, shifts, onChange }: DayShiftsPanelProps) {
+export function DayShiftsPanel({
+  days,
+  startDate,
+  isFree,
+  shifts,
+  onChange,
+}: DayShiftsPanelProps) {
   const firstDay = isIsoDate(startDate) ? startDate : today();
-  const appointments = days
-    .flatMap((day) => day.weekdays.map((weekday) => ({ day, weekday })))
-    .sort((a, b) => daysAfterStart(firstDay, a.weekday) - daysAfterStart(firstDay, b.weekday));
+  const all = days.flatMap((day) => day.weekdays.map((weekday) => ({ day, weekday })));
+  const appointments = isFree
+    ? all
+    : all.sort(
+        (a, b) => daysAfterStart(firstDay, a.weekday) - daysAfterStart(firstDay, b.weekday),
+      );
 
   return (
     <Panel title="Tage innerhalb der Woche">
@@ -55,7 +66,7 @@ export function DayShiftsPanel({ days, startDate, shifts, onChange }: DayShiftsP
             return (
               <ShiftEditor
                 key={key}
-                title={`${day.name || "Trainingstag"}, ${WEEKDAYS[weekday] ?? ""}`}
+                title={appointmentLabel(day, weekday, isFree)}
                 shift={shifts[key] ?? NO_SHIFT}
                 onChange={(shift) => onChange({ ...shifts, [key]: shift })}
               />

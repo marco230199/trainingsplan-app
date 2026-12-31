@@ -17,6 +17,7 @@ export const steady: PlanMode<z.infer<typeof schema>> = {
   description:
     "Die Intensität bleibt gleich, das Volumen steigt jede Woche leicht. Das Gewicht wächst mit der ORM-Prognose mit.",
   usesRandomness: false,
+  hasTarget: false,
   paramsSchema: schema,
   defaults: {
     intensity: 0.75, // Mitte des Bereichs aus F6

@@ -17,7 +17,7 @@ Veröffentlicht wird über GitHub Pages: Jeder Push auf `main` geht nach bestand
 ## Struktur
 
 - `src/engine/`: reiner Rechenkern, importiert nur eigene Dateien und Zod (per ESLint gesichert)
-  - `formulas/`: eine Datei pro Formel F1 bis F11 mit Metadaten, Stützpunkte in `repCurves.ts`
+  - `formulas/`: eine Datei pro Formel F1 bis F13 mit Metadaten, Stützpunkte in `repCurves.ts`
   - `modes/`: eine Datei pro Planmodus. Ein Modus legt nur fest, wie Intensität und Volumen über die Wochen verlaufen. `blockMode.ts` macht fertige und eigene Modi gleich ansprechbar, deshalb `modeOfBlock` statt `getPlanMode` für Abschnitte nutzen
   - `plan/`: gemeinsame Berechnung für alle Modi (`generatePlan.ts`), Abschnitte (`course.ts`), Rechenwege (`explain.ts`), Werte für den ganzen Plan (`baseParams.ts`)
   - `sources.ts`: Studienverzeichnis
@@ -42,6 +42,10 @@ Veröffentlicht wird über GitHub Pages: Jeder Push auf `main` geht nach bestand
 - Ein Plan besteht aus Abschnitten (`PlanInput.blocks`), jeder mit Modus und Dauer. 100 % Volumen ist immer das Startvolumen des ganzen Plans, das ORM läuft über alle Abschnitte weiter.
 - Eigene Modi (`customModes`) werden in Pläne kopiert (`PlanBlock.custom`). Änderungen am Modus dürfen bestehende Pläne nie verändern.
 - Übungen können einen eigenen Verlauf haben (`PlanExerciseInput.blocks`), gleich lang wie der Plan. Abschnitte einer Übung immer über `blocksOf` holen.
+- Neue Pläne ändern Werte von Training zu Training (`PlanInput.progression = "training"`), gezählt je Übung in Wochen (F12). Ältere Pläne ohne das Feld rechnen weiter wochenweise und dürfen sich nie ändern (Prüfsumme im Test).
+- Jede Übung hat zwei Stände (`ExercisePoint`): `position` (Stelle im Plan) bestimmt Intensität und sinkendes Volumen, `progress` (nur Absolviertes) bestimmt ORM und steigendes Volumen.
+- Offene Trainings werden beim Lesen aus dem Verlauf neu berechnet (`src/data/progress.ts`), nie direkt aus `db.plannedSessions` anzeigen. Beim Start oder Überspringen werden die Werte festgeschrieben.
+- Freie Tage: `PlanRevision.schedule = "free"`, `date` ist `null` bis zum Start, in `weekdays` zählt nur die Anzahl. Das Zieldatum (`PlanBlock.targetDate`, F13) gibt es nur dort, bei Modi mit `hasTarget`.
 - Schwere und leichte Tage (F11): `PlanDay.shifts` je Wochentag, im Rechenkern `PlanDayInput.shift`. Intensität in Prozentpunkten, Volumen im Verhältnis zum Wochenwert. Ohne Abweichung fehlt das Feld.
 - Einfaches Tracking ist Standard (`SimpleExercise.tsx`): `rateExercise` erledigt offene Sätze mit den angezeigten Werten und merkt sich, welche (`feedback.completedSetIds`). Die Bewertung ändert keinen Plan. Das Tracking je Satz liegt hinter „Präziseres Tracking“ (`settings.preciseTracking`).
 - `drawnIntensity` ist die vorgesehene Intensität vor dem Runden, auch bei Modi ohne Auslosung.
@@ -55,4 +59,4 @@ Veröffentlicht wird über GitHub Pages: Jeder Push auf `main` geht nach bestand
 - Kein `any`, keine Magic Numbers in der Oberfläche. Der Besitzer kennt wenig TypeScript: lesbar schreiben.
 - Neue Bibliotheken nur mit kurzer Begründung.
 - Nicht bauen: Login, mehrere Nutzer, Server-Sync, App-Stores, ORM-Korrektur aus Trainingsdaten.
-- In Phasen arbeiten und nach jeder Phase auf Freigabe warten. Stand: Phase 7 abgeschlossen (schwere und leichte Tage), danach einfaches Tracking ergänzt. Weitere Phasen sind noch nicht vereinbart.
+- In Phasen arbeiten und nach jeder Phase auf Freigabe warten. Stand: Phase 7 abgeschlossen (schwere und leichte Tage), danach einfaches Tracking, freie Tage, Steigerung von Training zu Training und Zieldatum ergänzt. Geplant: Der Faktor in `f12Progress.ts` soll von der Pause zwischen Trainings abhängen, die Kurve recherchiert der Besitzer. Weitere Phasen sind noch nicht vereinbart.

@@ -56,8 +56,13 @@ export function trainingPoints(data: AnalyticsData, exerciseId: string): Trainin
     });
   const open = data.planned
     .filter((session) => !finishedPlanIds.has(session.id))
-    .map((session) => ({ date: session.date, planned: plannedOf(session), performed: null }))
-    .filter((point) => point.planned !== null);
+    .flatMap((session): TrainingPoint[] => {
+      const planned = plannedOf(session);
+      // Freie Tage haben vor dem Training kein Datum und fehlen deshalb im Zeitverlauf.
+      return planned && session.date !== null
+        ? [{ date: session.date, planned, performed: null }]
+        : [];
+    });
 
   return [...done, ...open].sort((a, b) => a.date.localeCompare(b.date));
 }
@@ -107,7 +112,8 @@ export function muscleSetsInWeek(
   exercises: ExerciseRecord[],
   weekStart: IsoDate,
 ): MuscleSets[] {
-  const isInWeek = ({ date }: { date: IsoDate }) => mondayOf(date) === weekStart;
+  const isInWeek = ({ date }: { date: IsoDate | null }) =>
+    date !== null && mondayOf(date) === weekStart;
   const totals = new Map<string, MuscleSets>();
   const add = (exerciseId: string, key: "planned" | "performed", sets: number) => {
     const exercise = exercises.find(({ id }) => id === exerciseId);

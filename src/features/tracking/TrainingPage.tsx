@@ -120,6 +120,7 @@ function TrainingView({
   return (
     <>
       <PageTitle back={BACK}>{training.name}</PageTitle>
+      <TrainingDate training={training} />
       <InfoButton
         title="Pause zwischen den Sätzen"
         explanation={{ formulaIds: ["F7"], steps: [] }}
@@ -337,13 +338,30 @@ function AddExercise({ training, exercises, user }: AddExerciseProps) {
   );
 }
 
+/** Wird beim Start auf heute gesetzt und lässt sich ändern, z. B. für ein nachgetragenes Training. */
+function TrainingDate({ training }: { training: LoggedSessionRecord }) {
+  const [date, setDate] = useState(training.date);
+  return (
+    <div className="mb-2">
+      <TextField
+        label="Datum"
+        type="date"
+        value={date}
+        onChange={(value) => {
+          setDate(value);
+          if (isIsoDate(value)) void repositories.trainings.update(training.id, { date: value });
+        }}
+      />
+    </div>
+  );
+}
+
 function TrainingDetails({ training }: { training: LoggedSessionRecord }) {
   const [name, setName] = useState(training.name);
-  const [date, setDate] = useState(training.date);
   return (
     <details className="mb-5 rounded-xl border border-line bg-surface px-4">
       <summary className="flex min-h-14 cursor-pointer items-center font-semibold">
-        Name, Datum, Löschen
+        Name, Löschen
       </summary>
       <div className="space-y-4 pb-4">
         <TextField
@@ -354,15 +372,6 @@ function TrainingDetails({ training }: { training: LoggedSessionRecord }) {
             if (value.trim() !== "") {
               void repositories.trainings.update(training.id, { name: value.trim() });
             }
-          }}
-        />
-        <TextField
-          label="Datum"
-          type="date"
-          value={date}
-          onChange={(value) => {
-            setDate(value);
-            if (isIsoDate(value)) void repositories.trainings.update(training.id, { date: value });
           }}
         />
         <Button

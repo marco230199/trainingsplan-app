@@ -23,6 +23,15 @@ export function shiftKey(dayId: string, weekday: number): string {
   return `${dayId}/${weekday}`;
 }
 
+/** Name eines Termins. Bei freien Tagen gibt es keinen Wochentag, nur die Reihenfolge. */
+export function appointmentLabel(day: PlanDay, weekday: number, isFree: boolean): string {
+  const name = day.name || "Trainingstag";
+  if (!isFree) return `${name}, ${WEEKDAYS[weekday] ?? ""}`;
+  return day.weekdays.length === 1
+    ? name
+    : `${name}, ${day.weekdays.indexOf(weekday) + 1}. Mal in der Woche`;
+}
+
 /** Zum Bearbeiten eines gespeicherten Plans. null = alle Tage gleich. */
 export function toShiftDrafts(days: readonly PlanDay[]): ShiftDrafts | null {
   const entries = days.flatMap((day) =>
@@ -52,6 +61,7 @@ export function shiftProblems(
   days: readonly PlanDay[],
   drafts: ShiftDrafts | null,
   courses: readonly PlanBlock[][],
+  isFree: boolean,
 ): string[] {
   if (!drafts) return [];
   const lowestIntensity = Math.min(
@@ -60,7 +70,7 @@ export function shiftProblems(
   return days.flatMap((day) =>
     day.weekdays.flatMap((weekday) => {
       const { intensity, volume } = drafts[shiftKey(day.id, weekday)] ?? NO_SHIFT;
-      const place = `${day.name || "Trainingstag"}, ${WEEKDAYS[weekday] ?? ""}`;
+      const place = appointmentLabel(day, weekday, isFree);
       if (intensity === null || volume === null) {
         return [`${place}: Gib beide Abweichungen an, 0 für keine.`];
       }

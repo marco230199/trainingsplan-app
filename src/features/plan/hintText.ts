@@ -11,6 +11,8 @@ export function hintText(hint: Hint, exerciseName: (id: string) => string): stri
       return `Die vorgesehene Last (${formatKg(hint.targetLoadKg, 1)}) ergäbe gerundet 0 kg. Geplant ist der kleinste Gewichtsschritt, ${formatKg(hint.loadKg)}.`;
     case "aboveOrm":
       return `Vorgesehen sind ${formatPercent(hint.intensity)} deines ORM, also mehr als die Prognose für eine einzelne Wiederholung.`;
+    case "targetDateJump":
+      return `Damit du dein Zieldatum erreichst, steigt die Intensität auf einmal von ${formatPercent(hint.from)} auf ${formatPercent(hint.to)}.`;
     case "manySetsPerExercise":
       return `${exerciseName(hint.exerciseId)}: ${hint.sets} Sätze, mehr als ${formatNumber(hint.threshold)}.`;
     case "manySetsPerMuscle":

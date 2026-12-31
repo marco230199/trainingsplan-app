@@ -5,7 +5,7 @@ export const F10_META: FormulaMeta = {
   name: "Gleichmäßiger Übergang über die Wochen",
   description:
     "Verändert Intensität oder Volumen in gleich großen Schritten vom Anfangs- zum Endwert. Pläne, in denen sich beides planmäßig ändert, brachten im Mittel etwas mehr Kraftzuwachs als gleichbleibende. Beim Muskelaufbau zeigte sich kein Unterschied, wenn das Gesamtvolumen gleich war.",
-  expression: "Wert(w) = Anfang + (Ende − Anfang) × w / (Wochen − 1), erste Woche w = 0",
+  expression: "Wert(w) = Anfang + (Ende − Anfang) × w / (Wochen − 1), erste Woche w = 0. Bei Steigerung von Training zu Training zählen Trainings statt Wochen",
   evidence: "annahme",
   evidenceParts: [
     { aspect: "Mehr Kraft durch planmäßigen Wechsel", evidence: "belegt" },

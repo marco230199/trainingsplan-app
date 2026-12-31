@@ -1,4 +1,5 @@
 import { formatDate } from "../../data/dates";
+import { isFreePlan } from "../../data/progress";
 import { repositories } from "../../data/repositories";
 import { latestRevision, type PlanRecord } from "../../data/schema";
 import { useLive } from "../../data/useLive";
@@ -12,7 +13,7 @@ export function PlansPage({ hasDraft }: { hasDraft: boolean }) {
       <PageTitle>Pläne</PageTitle>
       {plans.length === 0 ? (
         <p className="mb-5">
-          Du hast noch keinen Plan. Lege fest, an welchen Tagen du was trainierst.
+          Du hast noch keinen Plan. Lege fest, was du wie oft trainierst.
         </p>
       ) : (
         <ul className="mb-5 divide-y divide-line rounded-xl border border-line bg-surface">
@@ -21,7 +22,7 @@ export function PlansPage({ hasDraft }: { hasDraft: boolean }) {
               <a href={`#/plaene/${plan.id}`} className="block px-4 py-3">
                 <span className="font-semibold">{plan.name}</span>
                 <span className="block text-sm text-muted">
-                  ab {formatDate(plan.startDate)}, {plan.weeks}{" "}
+                  {isFreePlan(plan) ? "Freie Tage" : `ab ${formatDate(plan.startDate)}`}, {plan.weeks}{" "}
                   {plan.weeks === 1 ? "Woche" : "Wochen"}, {describeFrequency(plan)}
                 </span>
               </a>

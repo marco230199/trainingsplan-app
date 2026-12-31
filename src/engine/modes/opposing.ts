@@ -3,6 +3,7 @@ import { formatPercent } from "../format";
 import { linearCourse } from "../formulas/f10LinearCourse";
 import { cleanFloat } from "../numeric";
 import type { BlockWeek, Explanation, PlanMode } from "../types";
+import { describePlace } from "./sharedFields";
 
 const schema = z.object({
   intensityStart: z.number().positive(),
@@ -13,11 +14,15 @@ const schema = z.object({
 
 type OpposingParams = z.infer<typeof schema>;
 
-const intensityAt = ({ week, weeks }: BlockWeek, params: OpposingParams) =>
-  cleanFloat(linearCourse(params.intensityStart, params.intensityEnd, week, weeks));
+/** Zählt Trainings, wenn sich die Werte mit jedem Training ändern, sonst Wochen. */
+const courseBetween = (start: number, end: number, { week, weeks, perWeek = 1 }: BlockWeek) =>
+  cleanFloat(linearCourse(start, end, week * perWeek, weeks * perWeek));
 
-const volumeAt = ({ week, weeks }: BlockWeek, params: OpposingParams) =>
-  cleanFloat(linearCourse(params.volumeStart, params.volumeEnd, week, weeks));
+const intensityAt = (at: BlockWeek, params: OpposingParams) =>
+  courseBetween(params.intensityStart, params.intensityEnd, at);
+
+const volumeAt = (at: BlockWeek, params: OpposingParams) =>
+  courseBetween(params.volumeStart, params.volumeEnd, at);
 
 /** Intensität und Volumen laufen gegeneinander. Umgekehrte Werte ergeben den umgekehrten Verlauf. */
 export const opposing: PlanMode<OpposingParams> = {
@@ -26,6 +31,7 @@ export const opposing: PlanMode<OpposingParams> = {
   description:
     "Die Intensität steigt, während das Volumen sinkt: erst leichter mit vielen Wiederholungen, dann schwerer mit wenigen. Tauschst du Anfang und Ende, läuft es umgekehrt.",
   usesRandomness: false,
+  hasTarget: true,
   paramsSchema: schema,
   // Annahmen. S11 und S12 stützen den planmäßigen Wechsel, nicht diese Zahlen.
   defaults: { intensityStart: 0.65, intensityEnd: 0.85, volumeStart: 1, volumeEnd: 0.7 },
@@ -33,7 +39,7 @@ export const opposing: PlanMode<OpposingParams> = {
     {
       key: "intensityStart",
       label: "Intensität am Anfang",
-      explanation: "In der ersten Woche des Abschnitts, in Prozent des ORM. Annahme.",
+      explanation: "Beim ersten Training des Abschnitts, in Prozent des ORM. Annahme.",
       formulaId: "F10",
       unit: "%",
       isPercent: true,
@@ -41,7 +47,7 @@ export const opposing: PlanMode<OpposingParams> = {
     {
       key: "intensityEnd",
       label: "Intensität am Ende",
-      explanation: "In der letzten Woche des Abschnitts. Annahme.",
+      explanation: "Beim letzten Training des Abschnitts. Annahme.",
       formulaId: "F10",
       unit: "%",
       isPercent: true,
@@ -57,7 +63,7 @@ export const opposing: PlanMode<OpposingParams> = {
     {
       key: "volumeEnd",
       label: "Volumen am Ende",
-      explanation: "In der letzten Woche des Abschnitts, in Prozent des Startvolumens. Annahme.",
+      explanation: "Beim letzten Training des Abschnitts, in Prozent des Startvolumens. Annahme.",
       formulaId: "F10",
       unit: "%",
       isPercent: true,
@@ -79,7 +85,7 @@ function explainStep(at: BlockWeek, start: number, end: number, result: number):
   return {
     formulaIds: ["F10"],
     steps: [
-      `Woche ${at.week + 1} von ${at.weeks} des Abschnitts, von ${formatPercent(start)} bis ${formatPercent(end)}: ${formatPercent(result, 2)}`,
+      `${describePlace(at)} des Abschnitts, von ${formatPercent(start)} bis ${formatPercent(end)}: ${formatPercent(result, 2)}`,
     ],
   };
 }

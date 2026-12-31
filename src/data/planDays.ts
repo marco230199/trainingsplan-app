@@ -26,6 +26,18 @@ export function occurrencesOf(day: PlanDay): DayOccurrence[] {
   });
 }
 
+/**
+ * Reihenfolge der Termine bei freien Tagen: erst jeder Trainingstag einmal, dann die Wiederholungen.
+ * Aus Push und Pull je zweimal pro Woche wird Push, Pull, Push, Pull.
+ */
+export function freeOrder(days: readonly PlanDay[]): DayOccurrence[] {
+  const perDay = days.map(occurrencesOf);
+  const rounds = Math.max(0, ...perDay.map((occurrences) => occurrences.length));
+  return Array.from({ length: rounds }, (_, round) =>
+    perDay.flatMap((occurrences) => occurrences[round] ?? []),
+  ).flat();
+}
+
 /** ID des Trainingstags zu einem Termin. */
 export function trainingDayId(occurrenceId: string): string {
   return occurrenceId.split(SEPARATOR)[0] ?? occurrenceId;

@@ -26,6 +26,7 @@ export const progressiveOverload: PlanMode<z.infer<typeof schema>> = {
   description:
     "Das Volumen steigt jede Woche. Die Intensität wird für jede Übung in jedem Training neu ausgelost.",
   usesRandomness: true,
+  hasTarget: false,
   paramsSchema: schema,
   defaults: {
     startVolumeShare: 1,

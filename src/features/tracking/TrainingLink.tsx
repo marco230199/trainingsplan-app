@@ -10,10 +10,17 @@ interface TrainingLinkProps {
   /** Eingetragenes Training zu diesem geplanten Training, falls vorhanden. */
   training: LoggedSessionRecord | undefined;
   isPrimary?: boolean;
+  /** Freie Tage lassen sich überspringen, feste Termine verstreichen einfach. */
+  skip?: "never" | "possible" | "skipped";
 }
 
 /** Startet ein geplantes Training oder führt zum schon begonnenen. */
-export function TrainingLink({ plannedSessionId, training, isPrimary = false }: TrainingLinkProps) {
+export function TrainingLink({
+  plannedSessionId,
+  training,
+  isPrimary = false,
+  skip = "never",
+}: TrainingLinkProps) {
   if (training) {
     return (
       <a
@@ -24,16 +31,30 @@ export function TrainingLink({ plannedSessionId, training, isPrimary = false }: 
       </a>
     );
   }
+  if (skip === "skipped") {
+    return (
+      <Button onClick={() => void repositories.plans.unskip(plannedSessionId)}>
+        Doch nicht überspringen
+      </Button>
+    );
+  }
   return (
-    <Button
-      variant={isPrimary ? "primary" : "secondary"}
-      className={isPrimary ? "w-full" : ""}
-      onClick={() =>
-        void openTraining(repositories.trainings.startPlanned(plannedSessionId, today()))
-      }
-    >
-      Training starten
-    </Button>
+    <div className="flex flex-wrap gap-2">
+      <Button
+        variant={isPrimary ? "primary" : "secondary"}
+        className={isPrimary ? "flex-1" : ""}
+        onClick={() =>
+          void openTraining(repositories.trainings.startPlanned(plannedSessionId, today()))
+        }
+      >
+        Training starten
+      </Button>
+      {skip === "possible" && (
+        <Button variant="quiet" onClick={() => void repositories.plans.skip(plannedSessionId)}>
+          Überspringen
+        </Button>
+      )}
+    </div>
   );
 }
 

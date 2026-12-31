@@ -1,5 +1,5 @@
 import { daysAfterStart, isIsoDate, sessionDate } from "../../data/dates";
-import { occurrencesOf } from "../../data/planDays";
+import { freeOrder, occurrencesOf, type DayOccurrence } from "../../data/planDays";
 import type {
   DatedSession,
   Draft,
@@ -28,6 +28,10 @@ export interface VolumeChoice {
 export interface PlanDraft {
   name: string;
   startDate: string;
+  /** "free" = freie Tage ohne feste Termine. */
+  schedule: "fixed" | "free";
+  /** Neue Pläne ändern sich von Training zu Training, ältere behalten ihre Wochenschritte. */
+  progression: "training" | "week";
   blocks: BlockDraft[];
   /** Übungen mit eigenem Verlauf. Alle anderen folgen dem Plan. */
   exerciseBlocks: Record<string, BlockDraft[]>;
@@ -63,18 +67,33 @@ export function usedExercises(draft: PlanDraft, exercises: ExerciseRecord[]): Ex
   return exercises.filter((exercise) => ids.has(exercise.id));
 }
 
-export function findProblems(draft: PlanDraft, context: PlanContext): DraftProblems {
+/** Mit festen Wochentagen steht das Ende schon fest, dann gilt kein Zieldatum. */
+function withoutUnusedTargets(draft: PlanDraft): PlanDraft {
+  if (draft.schedule === "free") return draft;
+  const strip = (blocks: BlockDraft[]) => blocks.map((block) => ({ ...block, targetDate: null }));
+  return {
+    ...draft,
+    blocks: strip(draft.blocks),
+    exerciseBlocks: Object.fromEntries(
+      Object.entries(draft.exerciseBlocks).map(([id, blocks]) => [id, strip(blocks)]),
+    ),
+  };
+}
+
+export function findProblems(rawDraft: PlanDraft, context: PlanContext): DraftProblems {
+  const draft = withoutUnusedTargets(rawDraft);
+  const isFree = draft.schedule === "free";
   const problems: DraftProblems = { schedule: [], course: [], exercises: [], params: [] };
 
-  if (!isIsoDate(draft.startDate)) problems.schedule.push("Gib ein Startdatum an.");
-  problems.course = courseProblems(draft.blocks);
+  if (!isFree && !isIsoDate(draft.startDate)) problems.schedule.push("Gib ein Startdatum an.");
+  problems.course = [...courseProblems(draft.blocks), ...startsBefore(draft, draft.blocks)];
   if (draft.days.length === 0) problems.schedule.push("Füge mindestens einen Trainingstag hinzu.");
   for (const day of draft.days) {
     if (day.exerciseIds.length === 0) {
       problems.schedule.push(`${day.name || "Ein Trainingstag"} hat noch keine Übung.`);
     }
     if (day.weekdays.length === 0) {
-      problems.schedule.push(`${day.name || "Ein Trainingstag"} hat noch keinen Wochentag.`);
+      problems.schedule.push(`${day.name || "Ein Trainingstag"} hat noch keinen ${isFree ? "Eintrag, wie oft er stattfindet" : "Wochentag"}.`);
     }
   }
 
@@ -89,13 +108,19 @@ export function findProblems(draft: PlanDraft, context: PlanContext): DraftProbl
       problems.exercises.push(`Gib für ${exercise.name} ein Startvolumen über 0 kg ein.`);
     }
   }
-  problems.course.push(...shiftProblems(draft.days, draft.dayShifts, validCourses(draft, used)));
+  problems.course.push(...shiftProblems(draft.days, draft.dayShifts, validCourses(draft, used), isFree));
   if (context.bodyweightKg === null && used.some((exercise) => exercise.bodyweightFactor > 0)) {
     problems.exercises.push("Gib dein Körpergewicht an. Mindestens eine Übung rechnet damit.");
   }
 
   problems.params = checkParams(BASE_PARAMS, draft.params).map(({ message }) => message);
   return problems;
+}
+
+function startsBefore(draft: PlanDraft, blocks: readonly BlockDraft[]): string[] {
+  return blocks.some(({ targetDate }) => targetDate && targetDate < draft.startDate)
+    ? ["Das Zieldatum liegt vor dem Beginn des Plans."]
+    : [];
 }
 
 /** Verlauf des Plans und eigene Verläufe, soweit sie schon vollständig sind. */
@@ -113,7 +138,7 @@ function validCourses(draft: PlanDraft, used: ExerciseRecord[]): PlanBlock[][] {
 function ownCourseProblems(name: string, draft: PlanDraft, exerciseId: string): string[] {
   const own = draft.exerciseBlocks[exerciseId];
   if (!own) return [];
-  const problems = courseProblems(own);
+  const problems = [...courseProblems(own), ...startsBefore(draft, own)];
   if (problems.length === 0 && weeksOf(own) !== weeksOf(draft.blocks)) {
     problems.push(
       `Der eigene Verlauf dauert ${weeksOf(own)} Wochen, der Plan ${weeksOf(draft.blocks)}. Beide müssen gleich lang sein.`,
@@ -130,21 +155,19 @@ export interface BuiltPlan {
 }
 
 /** Berechnet den Plan. Nur aufrufen, wenn findProblems nichts meldet. */
-export function buildPlan(draft: PlanDraft, context: PlanContext): BuiltPlan {
+export function buildPlan(rawDraft: PlanDraft, context: PlanContext): BuiltPlan {
+  const draft = withoutUnusedTargets(rawDraft);
+  const isFree = draft.schedule === "free";
   const params = BASE_PARAMS.paramsSchema.parse(draft.params);
   const blocks = toPlanBlocks(draft.blocks);
   if (!blocks) throw new Error("Der Verlauf des Plans ist unvollständig");
   // Ein Trainingstag mit mehreren Wochentagen ergibt mehrere Termine mit eigener Auslosung.
   const days = withShifts(draft.days, draft.dayShifts);
-  const occurrences = days
-    .flatMap(occurrencesOf)
-    .sort(
-      (a, b) =>
-        daysAfterStart(draft.startDate, a.weekday) - daysAfterStart(draft.startDate, b.weekday),
-    );
+  const occurrences = isFree ? freeOrder(days) : byWeekday(days, draft.startDate);
 
   const input: PlanRevision["input"] = {
     blocks,
+    ...(draft.progression === "training" ? { progression: "training" } : {}),
     bodyweightKg: context.bodyweightKg ?? 0,
     days: occurrences.map(({ id, exerciseIds, shift }) => ({
       id,
@@ -171,6 +194,7 @@ export function buildPlan(draft: PlanDraft, context: PlanContext): BuiltPlan {
     params,
     seed: draft.seed,
     engineVersion: ENGINE_VERSION,
+    ...(isFree ? { schedule: "free" } : {}),
     days,
     input,
   };
@@ -184,9 +208,17 @@ export function buildPlan(draft: PlanDraft, context: PlanContext): BuiltPlan {
     revision,
     sessions: generatePlan(input, params, createRng(draft.seed)).map((session) => ({
       ...session,
-      date: sessionDate(draft.startDate, session.week, weekdayByDay.get(session.dayId) ?? 0),
+      date: isFree
+        ? null
+        : sessionDate(draft.startDate, session.week, weekdayByDay.get(session.dayId) ?? 0),
     })),
   };
+}
+
+function byWeekday(days: PlanDay[], startDate: string): DayOccurrence[] {
+  return days
+    .flatMap(occurrencesOf)
+    .sort((a, b) => daysAfterStart(startDate, a.weekday) - daysAfterStart(startDate, b.weekday));
 }
 
 function toStartVolume({ kind, manualKg }: VolumeChoice): StartVolume {

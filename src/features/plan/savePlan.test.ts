@@ -21,6 +21,8 @@ async function setup(dbName: string) {
     blocks: [
       { key: "1", modeId: DEFAULT_MODE.id, weeks: 8, params: DEFAULT_MODE.defaults, custom: null },
     ],
+    schedule: "fixed",
+    progression: "week",
     exerciseBlocks: {},
     dayShifts: null,
     days: [

@@ -2,7 +2,7 @@ import type { CustomModeRecord, SettingsRecord } from "../../data/schema";
 import { getPlanMode, PLAN_MODES, type AnyPlanMode } from "../../engine/modes";
 import { CUSTOM_MODE_ID } from "../../engine/modes/blockMode";
 import { Button } from "../../ui/Button";
-import { NumberField, SelectField } from "../../ui/fields";
+import { NumberField, SelectField, TextField } from "../../ui/fields";
 import { Panel } from "../../ui/layout";
 import { checkParams } from "../settings/checkParams";
 import { InfoButton } from "../sources/InfoButton";
@@ -21,6 +21,8 @@ interface BlocksEditorProps {
   customModes: CustomModeRecord[];
   /** Vor jeder Überschrift, z. B. der Name der Übung. */
   titlePrefix?: string;
+  /** Freie Tage: Modi mit einem Endwert können ein Zieldatum haben. */
+  isFree: boolean;
   onChange: (blocks: BlockDraft[]) => void;
 }
 
@@ -30,6 +32,7 @@ export function BlocksEditor({
   settings,
   customModes,
   titlePrefix,
+  isFree,
   onChange,
 }: BlocksEditorProps) {
   const replace = (key: string, changed: BlockDraft) =>
@@ -54,6 +57,7 @@ export function BlocksEditor({
           key={block.key}
           block={block}
           title={titleOf(index)}
+          isFree={isFree}
           settings={settings}
           customModes={customModes}
           onChange={(changed) => replace(block.key, changed)}
@@ -74,6 +78,7 @@ interface BlockEditorProps {
   block: BlockDraft;
   /** Leer, wenn der Plan nur einen Abschnitt hat. */
   title: string;
+  isFree: boolean;
   settings: SettingsRecord;
   customModes: CustomModeRecord[];
   onChange: (block: BlockDraft) => void;
@@ -84,6 +89,7 @@ interface BlockEditorProps {
 function BlockEditor({
   block,
   title,
+  isFree,
   settings,
   customModes,
   onChange,
@@ -102,9 +108,12 @@ function BlockEditor({
   // „Eigener Verlauf“ beginnt mit den Werten des bisherigen Abschnitts.
   function changeMode(value: string) {
     const saved = customModes.find(({ id }) => id === value);
-    if (saved) onChange(blockFromMode(saved));
-    else if (value === CUSTOM_MODE_ID) onChange(toCustomBlock(block, settings));
-    else onChange(newBlock(settings, value, custom ? custom.weeks.length : block.weeks));
+    const changed = saved
+      ? blockFromMode(saved)
+      : value === CUSTOM_MODE_ID
+        ? toCustomBlock(block, settings)
+        : newBlock(settings, value, custom ? custom.weeks.length : block.weeks);
+    onChange({ ...changed, targetDate: block.targetDate ?? null });
   }
 
   return (
@@ -132,6 +141,21 @@ function BlockEditor({
       ) : (
         <ModeFields mode={getPlanMode(block.modeId)} block={block} onChange={onChange} />
       )}
+      {(custom !== null || getPlanMode(block.modeId).hasTarget) &&
+        (isFree ? (
+          <TextField
+            label="Zieldatum (freiwillig)"
+            type="date"
+            value={block.targetDate ?? ""}
+            onChange={(date) => onChange({ ...block, targetDate: date === "" ? null : date })}
+            hint="Bis dahin soll das Ende dieses Abschnitts erreicht sein. Fallen Trainings aus, werden die Schritte größer. Ohne Zieldatum dauert der Plan einfach länger."
+          />
+        ) : (
+          <p className="text-sm text-muted">
+            Mit festen Wochentagen endet der Abschnitt immer am letzten geplanten Termin, auch wenn
+            Trainings ausfallen. Ein eigenes Zieldatum gibt es bei freien Tagen.
+          </p>
+        ))}
       {(onMoveUp || onRemove) && (
         <div className="flex flex-wrap gap-3">
           {onMoveUp && <Button onClick={onMoveUp}>Nach oben</Button>}

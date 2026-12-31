@@ -63,7 +63,10 @@ export interface CustomModeRecord extends BaseRecord {
 export interface PlanDay {
   id: string;
   name: string;
-  /** 0 = Montag bis 6 = Sonntag. Mehrere Einträge: Der Tag findet mehrmals pro Woche statt. */
+  /**
+   * 0 = Montag bis 6 = Sonntag. Mehrere Einträge: Der Tag findet mehrmals pro Woche statt.
+   * Bei freien Tagen zählt nur, wie viele es sind.
+   */
   weekdays: number[];
   exerciseIds: string[];
   /** Schwere und leichte Tage. Wochentage ohne Abweichung fehlen. */
@@ -81,6 +84,8 @@ export interface PlanRevision {
   seed: string;
   engineVersion: string;
   days: PlanDay[];
+  /** Freie Tage ohne feste Termine. Fehlt = feste Wochentage. */
+  schedule?: "free";
   /** Spätere Änderungen an Übungen wirken nicht zurück. */
   input: PlanInput;
 }
@@ -96,13 +101,16 @@ export interface PlanRecord extends BaseRecord {
 
 /** Berechnetes Training mit Datum, bevor es zu einem gespeicherten Plan gehört. */
 export interface DatedSession extends PlannedSession {
-  date: IsoDate;
+  /** null = freier Tag, der noch nicht stattgefunden hat. */
+  date: IsoDate | null;
 }
 
 export interface PlannedSessionRecord extends BaseRecord, DatedSession {
   planId: string;
   /** Position in PlanRecord.revisions. */
   revision: number;
+  /** Nur bei freien Tagen: Der Nutzer lässt dieses Training aus. */
+  skipped?: true;
 }
 
 /** Wie sich eine ganze Übung angefühlt hat: gelb, grün oder rot. */

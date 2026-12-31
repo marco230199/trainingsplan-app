@@ -16,8 +16,9 @@ const CHART_HEIGHT_PX = 130;
 const AXIS_WIDTH_PX = 48;
 const FONT_SIZE_PX = 12;
 const TICK_COUNT = 3;
+const MAX_WEEK_TICKS = 5;
 const MIN_TICK_GAP_PX = 24;
-const HALF_WEEK = 0.5;
+const HALF_STEP = 0.5;
 const BAND_OPACITY = 0.25;
 
 interface Measure {
@@ -41,18 +42,24 @@ const MEASURES: readonly Measure[] = [
   },
 ];
 
+interface CourseChartProps {
+  course: PlanWeekCourse[];
+  /** Punkte pro Woche, einer je Training. */
+  perWeek?: number | undefined;
+}
+
 /** Geplanter Verlauf von Intensität und Volumen. Senkrechte Linien trennen die Abschnitte. */
-export default function CourseChart({ course }: { course: PlanWeekCourse[] }) {
+export default function CourseChart({ course, perWeek = 1 }: CourseChartProps) {
   return (
     <div className="space-y-3">
       {MEASURES.map((measure) => (
-        <MeasureChart key={measure.title} measure={measure} course={course} />
+        <MeasureChart key={measure.title} measure={measure} course={course} perWeek={perWeek} />
       ))}
       <ValueTable
         title="Verlauf"
         head={["Woche", "Intensität", "Volumen"]}
         rows={course.map((entry) => [
-          String(entry.week + 1),
+          placeOf(entry.week, perWeek),
           formatRange([entry.intensityMin, entry.intensityMax]),
           formatPercent(entry.volumeShare),
         ])}
@@ -61,7 +68,27 @@ export default function CourseChart({ course }: { course: PlanWeekCourse[] }) {
   );
 }
 
-function MeasureChart({ measure, course }: { measure: Measure; course: PlanWeekCourse[] }) {
+/** „3“ oder bei mehreren Trainings pro Woche „3, 2. Training“. */
+function placeOf(week: number, perWeek: number): string {
+  const index = Math.round(week * perWeek);
+  const number = String(Math.floor(index / perWeek) + 1);
+  return perWeek === 1 ? number : `${number}, ${(index % perWeek) + 1}. Training`;
+}
+
+/** Nur ganze Wochen, die es im Plan gibt, höchstens fünf Beschriftungen. */
+function weekTicks(lastPoint: number): number[] {
+  const weeks = Math.floor(lastPoint);
+  const step = Math.ceil(weeks / MAX_WEEK_TICKS);
+  return Array.from({ length: Math.ceil(weeks / step) }, (_, index) => 1 + index * step);
+}
+
+interface MeasureChartProps {
+  measure: Measure;
+  course: PlanWeekCourse[];
+  perWeek: number;
+}
+
+function MeasureChart({ measure, course, perWeek }: MeasureChartProps) {
   const { title, color, range } = measure;
   const points = course.map((entry) => ({ week: entry.week + 1, range: range(entry) }));
   const firstWeeks = course.filter(
@@ -77,8 +104,8 @@ function MeasureChart({ measure, course }: { measure: Measure; course: PlanWeekC
             <XAxis
               dataKey="week"
               type="number"
-              domain={[1, Math.max(course.length, 2)]}
-              allowDecimals={false}
+              domain={[1, Math.max(points.at(-1)?.week ?? 1, 2)]}
+              ticks={weekTicks(points.at(-1)?.week ?? 1)}
               minTickGap={MIN_TICK_GAP_PX}
               tickFormatter={(week: number) => `W${week}`}
               tick={{ fill: "var(--muted)", fontSize: FONT_SIZE_PX }}
@@ -97,7 +124,7 @@ function MeasureChart({ measure, course }: { measure: Measure; course: PlanWeekC
             {firstWeeks.map(({ week }) => (
               <ReferenceLine
                 key={week}
-                x={week + HALF_WEEK}
+                x={week + 1 - HALF_STEP / perWeek}
                 stroke="var(--muted)"
                 strokeDasharray="4 4"
               />
@@ -110,7 +137,7 @@ function MeasureChart({ measure, course }: { measure: Measure; course: PlanWeekC
                 if (!active || !point) return null;
                 return (
                   <div className="rounded-lg border border-line bg-surface px-3 py-2 text-sm shadow-md">
-                    <p className="text-muted">Woche {point.week}</p>
+                    <p className="text-muted">Woche {placeOf(point.week - 1, perWeek)}</p>
                     <strong>{formatRange(point.range)}</strong>
                   </div>
                 );

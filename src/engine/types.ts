@@ -86,6 +86,8 @@ export interface PlanBlock {
   params: NumericParams;
   /** Nur bei eigenen Modi. Kopie, damit spätere Änderungen am Modus den Plan nicht verändern. */
   custom?: { name: string; weeks: WeekValues[] };
+  /** Kalendertag, an dem das Ende des Abschnitts erreicht sein soll. Nur bei freien Tagen (F13). */
+  targetDate?: string;
 }
 
 export interface PlanInput {
@@ -94,6 +96,16 @@ export interface PlanInput {
   bodyweightKg: number;
   exercises: PlanExerciseInput[];
   days: PlanDayInput[];
+  /** Werte ändern sich von Training zu Training (F12). Fehlt bei älteren Plänen: dann Woche für Woche. */
+  progression?: "training";
+}
+
+/** Stand einer Übung bei einem Training, in Wochen gerechnet (F12). */
+export interface ExercisePoint {
+  /** Stelle im Plan. Bestimmt Intensität und sinkendes Volumen. */
+  position: number;
+  /** Nur absolvierte Trainings davor. Bestimmt ORM und steigendes Volumen. */
+  progress: number;
 }
 
 /** Hinweise blockieren nie. Die Texte dazu gehören in die Oberfläche. */
@@ -101,6 +113,7 @@ export type Hint =
   | { code: "belowBodyweight"; targetLoadKg: number; bodyLoadKg: number }
   | { code: "raisedToSmallestStep"; targetLoadKg: number; loadKg: number }
   | { code: "aboveOrm"; intensity: number }
+  | { code: "targetDateJump"; from: number; to: number }
   | { code: "manySetsPerExercise"; exerciseId: string; sets: number; threshold: number }
   | { code: "manySetsPerMuscle"; muscle: string; sets: number; threshold: number };
 
@@ -130,6 +143,8 @@ export interface PlannedExercise extends SetsAndReps {
   startOrmKg: number;
   /** Startvolumen, die 100 % für alle Abschnitte. */
   startVolumeKg: number;
+  /** Nur bei Steigerung von Training zu Training. */
+  point?: ExercisePoint;
 }
 
 export interface PlannedSession {
@@ -178,10 +193,12 @@ export interface ParamSet<P extends NumericParams> {
   paramFields: readonly ParamField<Extract<keyof P, string>>[];
 }
 
-/** Stelle innerhalb eines Abschnitts. Die erste Woche ist 0. */
+/** Stelle innerhalb eines Abschnitts. Die erste Woche ist 0, dazwischen gibt es Bruchteile. */
 export interface BlockWeek {
   week: number;
   weeks: number;
+  /** Trainings der Übung pro Woche. Fehlt, wenn sich die Werte nur wochenweise ändern. */
+  perWeek?: number;
 }
 
 /** Vorgabe eines Modus für eine Woche. Bei fester Intensität sind beide Grenzen gleich. */
@@ -200,6 +217,8 @@ export interface PlanMode<P extends NumericParams> extends ParamSet<P> {
   description: string;
   /** Der Seed wirkt nur auf Modi, die auslosen. */
   usesRandomness: boolean;
+  /** Hat einen Endwert, der sich bis zu einem Datum erreichen lässt. */
+  hasTarget: boolean;
   courseAt(at: BlockWeek, params: P): WeekCourse;
   /** Intensität für eine Übung in einem Training. */
   intensityFor(at: BlockWeek, params: P, rng: Rng): number;

@@ -1,11 +1,16 @@
 import { useCallback, useMemo, useState } from "react";
 import { today } from "../../data/dates";
 import { mergeSessions } from "../../data/mergeSessions";
+import {
+  currentSessions,
+  NO_TRAININGS,
+  progressBefore,
+  type TrainingHistory,
+} from "../../data/progress";
 import { currentOrms, latestBodyweight, repositories } from "../../data/repositories";
 import type {
   CustomModeRecord,
   ExerciseRecord,
-  LoggedSessionRecord,
   OrmEntryRecord,
   PlannedSessionRecord,
   PlanRecord,
@@ -70,6 +75,7 @@ export function PlanWizard({ planId, state, onChange }: PlanWizardProps) {
   const exercises = useLive(repositories.exercises.list);
   const orms = useLive(repositories.orms.list);
   const trainings = useLive(repositories.trainings.list);
+  const sets = useLive(repositories.trainings.allSets);
   const customModes = useLive(repositories.customModes.list);
   const loadEdited = useCallback(async (): Promise<EditedPlan | null> => {
     if (planId === null) return null;
@@ -83,6 +89,7 @@ export function PlanWizard({ planId, state, onChange }: PlanWizardProps) {
     !exercises ||
     !orms ||
     !trainings ||
+    !sets ||
     !customModes ||
     edited === undefined
   ) {
@@ -126,6 +133,7 @@ export function PlanWizard({ planId, state, onChange }: PlanWizardProps) {
       exercises={exercises}
       orms={orms}
       trainings={trainings}
+      sets={sets}
       customModes={customModes}
     />
   );
@@ -149,7 +157,8 @@ interface WizardStepsProps {
   settings: SettingsRecord;
   exercises: ExerciseRecord[];
   orms: OrmEntryRecord[];
-  trainings: LoggedSessionRecord[];
+  trainings: TrainingHistory["trainings"];
+  sets: TrainingHistory["sets"];
   customModes: CustomModeRecord[];
 }
 
@@ -162,6 +171,7 @@ function WizardSteps({
   exercises,
   orms,
   trainings,
+  sets,
   customModes,
 }: WizardStepsProps) {
   const { draft, step, useLatestOrm } = state;
@@ -169,11 +179,26 @@ function WizardSteps({
   const { startOrms, updates } = useMemo(() => {
     const latest = currentOrms(orms);
     if (edited) {
-      return ormsForEditing(edited.plan, exercises, latest, draft.params, useLatestOrm);
+      const { plan, sessions } = edited;
+      const weekOf =
+        draft.progression === "training"
+          ? (exerciseId: string, date: string) =>
+              progressBefore(plan, sessions, { trainings, sets }, exerciseId, date)
+          : undefined;
+      return ormsForEditing(plan, exercises, latest, draft.params, useLatestOrm, weekOf);
     }
     const startOrms = new Map([...latest].map(([id, entry]) => [id, entry.ormKg]));
     return { startOrms, updates: new Map() };
-  }, [edited, exercises, orms, draft.params, useLatestOrm]);
+  }, [
+    edited,
+    exercises,
+    orms,
+    draft.params,
+    draft.progression,
+    useLatestOrm,
+    trainings,
+    sets,
+  ]);
 
   const context = useMemo<PlanContext>(
     () => ({
@@ -193,8 +218,8 @@ function WizardSteps({
   );
 
   const previewWeeks = useMemo(
-    () => (preview?.built ? toPreview(preview.built, edited, trainings) : null),
-    [preview, edited, trainings],
+    () => (preview?.built ? toPreview(preview.built, edited, { trainings, sets }) : null),
+    [preview, edited, trainings, sets],
   );
 
   const input = preview?.built?.revision.input;
@@ -259,6 +284,7 @@ function WizardSteps({
           exercises={exercises}
           settings={settings}
           customModes={customModes}
+          isEditing={edited !== null}
           onChange={changeDraft}
         />
       )}
@@ -298,7 +324,7 @@ function WizardSteps({
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
             <p className="flex-1 text-sm text-muted">
               {edited
-                ? "Begonnene, absolvierte und vergangene Trainings sind hier unverändert enthalten."
+                ? "Begonnene und absolvierte Trainings sind hier unverändert enthalten."
                 : usesRandomness
                   ? "Intensitäten zufällig ausgelost"
                   : "Gewicht, Sätze und Wiederholungen für jede Woche"}
@@ -353,25 +379,26 @@ function WizardSteps({
   );
 }
 
-/** Beim Ändern zeigt die Vorschau genau das, was nach dem Speichern im Plan steht. */
-function toPreview(built: BuiltPlan, edited: EditedPlan | null, trainings: LoggedSessionRecord[]) {
+/** Die Vorschau zeigt genau das, was nach dem Speichern im Plan steht. */
+function toPreview(built: BuiltPlan, edited: EditedPlan | null, history: TrainingHistory) {
   if (!edited) {
+    const sessions = built.sessions.map((session): SessionView => ({ ...session, revision: 0 }));
     return {
       plan: built.plan,
-      sessions: built.sessions.map((session): SessionView => ({ ...session, revision: 0 })),
+      sessions: currentSessions(built.plan, sessions, NO_TRAININGS, today()),
     };
   }
-  const startedIds = new Set(trainings.flatMap((training) => training.plannedSessionId ?? []));
+  const startedIds = new Set(
+    history.trainings.flatMap((training) => training.plannedSessionId ?? []),
+  );
   const { kept, added } = mergeSessions(edited.sessions, startedIds, built.sessions, today());
   const { revisions } = edited.plan;
+  const plan = { ...built.plan, revisions: [...revisions, built.revision] };
   const sessions: SessionView[] = [
     ...kept,
     ...added.map((session) => ({ ...session, revision: revisions.length })),
   ];
-  return {
-    plan: { ...built.plan, revisions: [...revisions, built.revision] },
-    sessions: sessions.sort((a, b) => a.date.localeCompare(b.date)),
-  };
+  return { plan, sessions: currentSessions(plan, sessions, history, today()) };
 }
 
 /** Berechnet die Vorschau. Unberechenbare Eingaben ergeben eine Meldung statt eines Absturzes. */

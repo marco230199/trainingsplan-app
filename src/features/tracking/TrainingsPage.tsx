@@ -1,5 +1,6 @@
 import { formatDate, today, WEEKDAYS, weekdayOf } from "../../data/dates";
-import { findDay } from "../../data/planDays";
+import { findDay, trainingDayId } from "../../data/planDays";
+import { sortSessions } from "../../data/progress";
 import { repositories } from "../../data/repositories";
 import type { ExerciseRecord, PlannedSessionRecord, PlanRecord } from "../../data/schema";
 import { useLive } from "../../data/useLive";
@@ -20,8 +21,12 @@ export function TrainingsPage() {
 
   const startedIds = new Set(trainings.map((training) => training.plannedSessionId));
   const notStarted = planned.filter((session) => !startedIds.has(session.id));
-  const upcoming = notStarted.filter((session) => session.date >= today()).slice(0, UPCOMING_COUNT);
-  const missed = notStarted.filter((session) => session.date < today()).toReversed();
+  const isUpcoming = ({ date }: PlannedSessionRecord) => date !== null && date >= today();
+  const upcoming = notStarted.filter(isUpcoming).slice(0, UPCOMING_COUNT);
+  const missed = notStarted.filter(({ date }) => date !== null && date < today()).toReversed();
+  const free = plans.map((plan) => nextFreeSessions(plan, notStarted));
+  const nextFree = free.flatMap(({ next }) => next ?? []);
+  const otherFree = free.flatMap(({ others }) => others);
   const running = trainings.filter((training) => training.finishedAt === null);
   const finished = trainings.filter((training) => training.finishedAt !== null);
 
@@ -44,7 +49,7 @@ export function TrainingsPage() {
         </Panel>
       )}
       <Panel title="Als Nächstes">
-        {upcoming.length === 0 && (
+        {upcoming.length + nextFree.length === 0 && (
           <p>
             Kein Training geplant.{" "}
             <a href="#/plaene/neu" className="text-accent underline underline-offset-2">
@@ -52,7 +57,7 @@ export function TrainingsPage() {
             </a>
           </p>
         )}
-        {upcoming.map((session, index) => (
+        {[...nextFree, ...upcoming].map((session, index) => (
           <PlannedCard
             key={session.id}
             session={session}
@@ -62,6 +67,18 @@ export function TrainingsPage() {
           />
         ))}
       </Panel>
+      {otherFree.length > 0 && (
+        <details className="mb-5 rounded-xl border border-line bg-surface px-4">
+          <summary className="flex min-h-14 cursor-pointer items-center font-semibold">
+            Anderes Training wählen
+          </summary>
+          <div className="space-y-4 pb-4">
+            {otherFree.map((session) => (
+              <PlannedCard key={session.id} session={session} plans={plans} exercises={exercises} />
+            ))}
+          </div>
+        </details>
+      )}
       <Button
         className="mb-5 w-full"
         onClick={() => void openTraining(repositories.trainings.startFree(today()))}
@@ -101,6 +118,27 @@ export function TrainingsPage() {
   );
 }
 
+/** Nächstes Training eines Plans mit freien Tagen und das jeweils nächste der anderen Trainingstage. */
+function nextFreeSessions(
+  plan: PlanRecord,
+  notStarted: PlannedSessionRecord[],
+): { next: PlannedSessionRecord | undefined; others: PlannedSessionRecord[] } {
+  const open = sortSessions(
+    plan,
+    notStarted.filter(
+      (session) => session.planId === plan.id && session.date === null && !session.skipped,
+    ),
+  );
+  const seen = new Set<string>();
+  const [next, ...others] = open.filter(({ dayId }) => {
+    const id = trainingDayId(dayId);
+    if (seen.has(id)) return false;
+    seen.add(id);
+    return true;
+  });
+  return { next, others };
+}
+
 interface PlannedCardProps {
   session: PlannedSessionRecord;
   plans: PlanRecord[];
@@ -118,11 +156,17 @@ function PlannedCard({ session, plans, exercises, isPrimary = false }: PlannedCa
     <div className="border-t border-line pt-3 first:border-0 first:pt-0">
       <p className="font-semibold">{day?.name}</p>
       <p className="text-sm text-muted">
-        {session.date === today() ? "Heute" : WEEKDAYS[weekdayOf(session.date)]},{" "}
-        {formatDate(session.date)}, {plan?.name}, Woche {session.week + 1}
+        {session.date !== null &&
+          `${session.date === today() ? "Heute" : WEEKDAYS[weekdayOf(session.date)]}, ${formatDate(session.date)}, `}
+        {plan?.name}, Woche {session.week + 1}
       </p>
       <p className="mt-1 mb-2">{names.join(", ")}</p>
-      <TrainingLink plannedSessionId={session.id} training={undefined} isPrimary={isPrimary} />
+      <TrainingLink
+        plannedSessionId={session.id}
+        training={undefined}
+        isPrimary={isPrimary}
+        skip={session.date === null ? "possible" : "never"}
+      />
     </div>
   );
 }

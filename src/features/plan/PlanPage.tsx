@@ -1,5 +1,6 @@
 import { useCallback, useState } from "react";
 import { formatDate, planWeekOf, today } from "../../data/dates";
+import { isFreePlan } from "../../data/progress";
 import { repositories } from "../../data/repositories";
 import { latestRevision } from "../../data/schema";
 import { useLive } from "../../data/useLive";
@@ -7,11 +8,13 @@ import { formatNumber } from "../../engine/format";
 import { getPlanMode } from "../../engine/modes";
 import { modeOfBlock } from "../../engine/modes/blockMode";
 import { BASE_PARAMS } from "../../engine/plan/baseParams";
+import { timesPerWeek } from "../../engine/plan/course";
 import type { NumericParams, ParamField, PlanBlock } from "../../engine/types";
 import { Button } from "../../ui/Button";
-import { Loading, PageTitle } from "../../ui/layout";
+import { Loading, Notice, PageTitle } from "../../ui/layout";
 import { navigate } from "../../ui/useHashRoute";
 import { TrainingLink } from "../tracking/TrainingLink";
+import { exampleFrequency, targetMessages } from "./courseText";
 import { CourseView } from "./CourseView";
 import { PlanWeeks } from "./PlanWeeks";
 
@@ -27,7 +30,14 @@ export function PlanPage({ planId }: { planId: string }) {
   if (plan === null) return <PageTitle back={BACK}>Diesen Plan gibt es nicht</PageTitle>;
 
   const revision = latestRevision(plan);
-  const currentWeek = Math.min(planWeekOf(plan.startDate, today()), plan.weeks - 1);
+  const { input } = revision;
+  const isFree = isFreePlan(plan);
+  const startedIds = new Set(trainings.map((training) => training.plannedSessionId));
+  const open = sessions.filter((session) => !startedIds.has(session.id) && !session.skipped);
+  const currentWeek = isFree
+    ? (open[0]?.week ?? plan.weeks - 1)
+    : Math.min(planWeekOf(plan.startDate, today()), plan.weeks - 1);
+  const isPerTraining = input.progression === "training";
   const details = [
     ...describeParams(BASE_PARAMS.paramFields, revision.params),
     { label: "Seed der Auslosung", value: revision.seed },
@@ -40,7 +50,7 @@ export function PlanPage({ planId }: { planId: string }) {
       <PageTitle back={BACK}>{plan.name}</PageTitle>
       <div className="mb-4 flex items-center justify-between gap-3">
         <p className="text-muted">
-          Ab {formatDate(plan.startDate)}, {plan.weeks} {plan.weeks === 1 ? "Woche" : "Wochen"}
+          {isFree ? "Freie Tage" : `Ab ${formatDate(plan.startDate)}`}, {plan.weeks} {plan.weeks === 1 ? "Woche" : "Wochen"}
         </p>
         <a
           href={`#/plaene/${plan.id}/aendern`}
@@ -49,8 +59,25 @@ export function PlanPage({ planId }: { planId: string }) {
           Plan ändern
         </a>
       </div>
-      <CoursePanel title="Verlauf" blocks={revision.input.blocks} params={revision.params} />
-      {revision.input.exercises.map(
+      {isFree && (
+        <div className="mb-4">
+          <Notice
+            messages={targetMessages(
+              input.blocks,
+              open.map((session) => session.week),
+              input.days.length,
+              today(),
+            )}
+          />
+        </div>
+      )}
+      <CoursePanel
+        title="Verlauf"
+        blocks={input.blocks}
+        params={revision.params}
+        perWeek={isPerTraining ? exampleFrequency(input) : undefined}
+      />
+      {input.exercises.map(
         ({ exercise, blocks }) =>
           blocks && (
             <CoursePanel
@@ -58,6 +85,7 @@ export function PlanPage({ planId }: { planId: string }) {
               title={`Eigener Verlauf: ${exercises.find(({ id }) => id === exercise.id)?.name ?? ""}`}
               blocks={blocks}
               params={revision.params}
+              perWeek={isPerTraining ? timesPerWeek(input, exercise.id) : undefined}
             />
           ),
       )}
@@ -71,6 +99,7 @@ export function PlanPage({ planId }: { planId: string }) {
             <TrainingLink
               plannedSessionId={session.id}
               training={trainings.find((training) => training.plannedSessionId === session.id)}
+              skip={isFree ? (session.skipped ? "skipped" : "possible") : "never"}
             />
           )
         }
@@ -127,10 +156,11 @@ interface CoursePanelProps {
   title: string;
   blocks: PlanBlock[];
   params: NumericParams;
+  perWeek: number | undefined;
 }
 
 /** Verlauf der aktuellen Fassung: Diagramm und Werte jedes Abschnitts. */
-function CoursePanel({ title, blocks, params }: CoursePanelProps) {
+function CoursePanel({ title, blocks, params, perWeek }: CoursePanelProps) {
   const [isOpen, setIsOpen] = useState(false);
   const names = blocks.map((block) => `${modeOfBlock(block).name} (${block.weeks} Wo.)`);
   return (
@@ -145,11 +175,18 @@ function CoursePanel({ title, blocks, params }: CoursePanelProps) {
       {/* Das Diagramm braucht eine sichtbare Breite und entsteht deshalb erst beim Aufklappen. */}
       {isOpen && (
         <div className="space-y-4 pb-4">
-          <CourseView blocks={blocks} thresholds={BASE_PARAMS.paramsSchema.parse(params)} />
+          <CourseView
+            blocks={blocks}
+            thresholds={BASE_PARAMS.paramsSchema.parse(params)}
+            perWeek={perWeek}
+          />
           {/* Bei eigenen Modi stehen alle Werte schon in der Tabelle unter dem Diagramm. */}
           {blocks.map((block, index) => !block.custom && (
             <section key={index}>
               <h3 className="mb-1 font-medium">{names[index]}</h3>
+              {block.targetDate !== undefined && (
+                <p className="text-sm">Zieldatum: {formatDate(block.targetDate)}</p>
+              )}
               <DetailList
                 details={describeParams(getPlanMode(block.modeId).paramFields, block.params)}
               />

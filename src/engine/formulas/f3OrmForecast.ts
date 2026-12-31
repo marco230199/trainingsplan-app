@@ -5,7 +5,7 @@ export const F3_META: FormulaMeta = {
   name: "ORM-Prognose",
   description:
     "Schätzt, wie dein ORM über die Wochen steigt: anfangs schneller, später langsamer. Die Daten stammen aus Powerlifting-Wettkämpfen, nicht aus deinem Training. Die Studie nennt etwa 7,5 bis 12,5 % Zuwachs im ersten Jahr der Wettkampfteilnahme und bis zu etwa 20 % nach zehn Jahren.",
-  expression: "ORM(t) = ORM0 × (1 + g × ln(1 + t/tau) / ln(1 + 52/tau)), t in Wochen",
+  expression: "ORM(t) = ORM0 × (1 + g × ln(1 + t/tau) / ln(1 + 52/tau)), t in Wochen. In Plänen mit Steigerung von Training zu Training kommt t aus F12.",
   evidence: "annahme",
   evidenceParts: [
     { aspect: "Verlauf der Kurve", evidence: "abgeleitet" },

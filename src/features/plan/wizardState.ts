@@ -28,13 +28,15 @@ export interface WizardState {
 
 /** Übernimmt die Eingaben der aktuellen Fassung zum Bearbeiten. */
 export function editWizardState(plan: PlanRecord): WizardState {
-  const { days, params, seed, input } = latestRevision(plan);
+  const { days, params, seed, input, schedule } = latestRevision(plan);
   return {
     step: "schedule",
     useLatestOrm: [],
     draft: {
       name: plan.name,
       startDate: plan.startDate,
+      schedule: schedule ?? "fixed",
+      progression: input.progression ?? "week",
       blocks: toBlockDrafts(input.blocks),
       exerciseBlocks: Object.fromEntries(
         input.exercises.flatMap(({ exercise, blocks }) =>
@@ -84,6 +86,8 @@ export function createWizardState(settings: SettingsRecord): WizardState {
     draft: {
       name: "",
       startDate,
+      schedule: "fixed",
+      progression: "training",
       blocks: [newBlock(settings)],
       exerciseBlocks: {},
       days: [newDay([], startDate)],

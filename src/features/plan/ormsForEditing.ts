@@ -1,4 +1,4 @@
-import { planWeekOf } from "../../data/dates";
+import { planWeekOf, type IsoDate } from "../../data/dates";
 import {
   latestRevision,
   type ExerciseRecord,
@@ -23,6 +23,9 @@ export function ormsForEditing(
   latestOrms: Map<string, OrmEntryRecord>,
   draftParams: Record<string, number | null>,
   useLatest: string[],
+  /** Fortschritt einer Übung an einem Tag, in Wochen. Ältere Pläne zählen Kalenderwochen. */
+  weekOf: (exerciseId: string, date: IsoDate) => number = (_exerciseId, date) =>
+    planWeekOf(plan.startDate, date),
 ): { startOrms: Map<string, number>; updates: Map<string, OrmUpdate> } {
   const revision = latestRevision(plan);
   const checked = BASE_PARAMS.paramsSchema.safeParse(draftParams);
@@ -40,7 +43,7 @@ export function ormsForEditing(
       continue;
     }
 
-    const week = planWeekOf(plan.startDate, entry.date);
+    const week = weekOf(exercise.id, entry.date);
     const latestKg = startOrmFromWeek(entry.ormKg, week, exercise.yearlyOrmGain, params);
     if (previousKg === undefined) {
       startOrms.set(exercise.id, latestKg);

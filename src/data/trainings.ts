@@ -1,6 +1,7 @@
 import type { IsoDate } from "./dates";
 import type { AppDatabase } from "./db";
 import { findDay } from "./planDays";
+import { currentSessions } from "./progress";
 import { bodyweightOn, currentOrms, sortOrms } from "./records";
 import {
   latestRevision,
@@ -8,6 +9,8 @@ import {
   type Feeling,
   type LoggedSessionRecord,
   type LoggedSetRecord,
+  type PlannedSessionRecord,
+  type PlanRecord,
 } from "./schema";
 
 /** Diese Felder eines Satzes ändert der Nutzer beim Training. */
@@ -80,6 +83,37 @@ export function createTrainingRepository(db: AppDatabase, newBase: () => Promise
       }
     });
 
+  /**
+   * Ab dem Start steht fest, was geplant war. Bis dahin hängen die Werte von den Trainings davor ab.
+   * Spätere Änderungen an anderen Trainings wirken deshalb nicht zurück.
+   */
+  async function fixValues(
+    stored: PlannedSessionRecord,
+    plan: PlanRecord,
+    date: IsoDate,
+  ): Promise<PlannedSessionRecord> {
+    // Ältere Pläne hängen nur von der Woche ab, dort steht von Anfang an alles fest.
+    if (latestRevision(plan).input.progression === undefined) return stored;
+    const sessions = await db.plannedSessions.where("planId").equals(plan.id).toArray();
+    const history = {
+      trainings: await db.loggedSessions.toArray(),
+      sets: await db.loggedSets.toArray(),
+    };
+    // Ein übersprungenes Training wird wieder zu einem offenen, wenn man es doch beginnt.
+    const reopened = { ...stored };
+    delete reopened.skipped;
+    const current = currentSessions(
+      plan,
+      sessions.map((session) => (session.id === stored.id ? reopened : session)),
+      history,
+      date,
+      stored.id,
+    ).find(({ id }) => id === stored.id);
+    if (!current) return stored;
+    await db.plannedSessions.put({ ...current, ...updatedNow() });
+    return current;
+  }
+
   const allTables = [
     db.users,
     db.exercises,
@@ -115,9 +149,10 @@ export function createTrainingRepository(db: AppDatabase, newBase: () => Promise
         const running = await db.loggedSessions.where({ plannedSessionId }).first();
         if (running) return running.id;
 
-        const planned = await db.plannedSessions.get(plannedSessionId);
-        const plan = planned && (await db.plans.get(planned.planId));
-        if (!planned || !plan) throw new Error("Dieses geplante Training gibt es nicht mehr");
+        const stored = await db.plannedSessions.get(plannedSessionId);
+        const plan = stored && (await db.plans.get(stored.planId));
+        if (!stored || !plan) throw new Error("Dieses geplante Training gibt es nicht mehr");
+        const planned = await fixValues(stored, plan, date);
         const revision = plan.revisions[planned.revision] ?? latestRevision(plan);
         const user = await db.users.toCollection().first();
         const bodyweightKg = (user && bodyweightOn(user, date)) ?? revision.input.bodyweightKg;

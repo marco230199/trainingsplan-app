@@ -1,9 +1,9 @@
 import type { ReactNode } from "react";
 import { formatDate, WEEKDAYS, weekdayOf } from "../../data/dates";
 import { findDay } from "../../data/planDays";
+import { sortSessions, type PlanSession } from "../../data/progress";
 import {
   latestRevision,
-  type DatedSession,
   type ExerciseRecord,
   type PlanRecord,
   type PlanRevision,
@@ -19,7 +19,7 @@ import { InfoButton } from "../sources/InfoButton";
 import { hintText } from "./hintText";
 
 /** Geplantes Training mit der Fassung des Plans, aus der es stammt. */
-export type SessionView = DatedSession & { id?: string; revision: number };
+export type SessionView = PlanSession;
 
 interface PlanWeeksProps {
   plan: Pick<PlanRecord, "weeks" | "revisions">;
@@ -43,7 +43,7 @@ export function PlanWeeks({
   const weekCount = sessions.reduce((max, session) => Math.max(max, session.week + 1), plan.weeks);
   const weeks = Array.from({ length: weekCount }, (_, week) => ({
     week,
-    sessions: sessions.filter((session) => session.week === week),
+    sessions: sortSessions(plan, sessions).filter((session) => session.week === week),
   }));
   return weeks.map(({ week, sessions: weekSessions }) => {
     const sets = weekSessions
@@ -78,7 +78,7 @@ export function PlanWeeks({
         )}
         {weekSessions.map((session) => (
           <Session
-            key={`${session.date}/${session.dayId}`}
+            key={session.id ?? `${session.date}/${session.dayId}`}
             revision={revisionOf(plan, session)}
             session={session}
             exercises={exercises}
@@ -126,7 +126,11 @@ function Session({ revision, session, exercises, status }: SessionProps) {
     <section className="border-t border-line py-4">
       <h3 className="font-semibold">{day?.name}</h3>
       <p className="mb-2 text-sm text-muted">
-        {WEEKDAYS[weekdayOf(session.date)]}, {formatDate(session.date)}
+        {session.date !== null
+          ? `${WEEKDAYS[weekdayOf(session.date)]}, ${formatDate(session.date)}`
+          : session.skipped
+            ? "Übersprungen"
+            : "Freier Tag, das Datum wird beim Start gespeichert"}
         {shift && (
           <span className="block">
             Intensität {formatSigned(shift.intensity)} Punkte, Volumen {formatSigned(shift.volume)} %
@@ -207,7 +211,7 @@ function PlannedExerciseView({
       </h4>
       {entry.blocks && (
         <p className="text-sm text-muted">
-          Eigener Verlauf: {modeOfBlock(locateWeek(entry.blocks, session.week).block).name}
+          Eigener Verlauf: {modeOfBlock(locateWeek(entry.blocks, planned.point?.position ?? session.week).block).name}
         </p>
       )}
       <div className="flex flex-wrap items-center gap-x-4">
